@@ -49,7 +49,11 @@ function start(){
   document.getElementById("go").onclick=()=>{cur=0;question()};
 }
 
+let locked=false; // halang klik dua kali daripada melangkau soalan
+const isLast=()=>cur===Q.length-1;
+
 function question(){
+  locked=false;
   const {q,opts}=Q[cur];
   app.innerHTML=`
   <div class="prog"><span>${cur+1} / ${Q.length}</span><div class="bar"><i style="width:${cur/Q.length*100}%"></i></div></div>
@@ -57,14 +61,19 @@ function question(){
     <span class="eyebrow">Soalan ${cur+1}</span>
     <h2>${esc(q)}</h2>
     <div class="opts">${opts.map((o,i)=>`<button class="opt${ans[cur]===i?" sel":""}" data-i="${i}"><span class="k">${KEYS[i]}</span><span>${esc(o)}</span></button>`).join("")}</div>
-    <div class="row"><button class="btn ghost" id="back" ${cur===0?"disabled":""}>Kembali</button></div>
+    <div class="row" style="justify-content:space-between"><button class="btn ghost" id="back" ${cur===0?"disabled":""}>Kembali</button>${isLast()?`<button class="btn" id="finish" ${ans[cur]===null?"disabled":""}>Lihat keputusan</button>`:""}</div>
   </div>`;
   app.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+    if(locked)return;
     ans[cur]=+b.dataset.i;save();
     app.querySelectorAll(".opt").forEach(x=>x.classList.toggle("sel",x===b));
-    setTimeout(()=>{cur<Q.length-1?(cur++,question()):showTeaser()},220);
+    // Soalan terakhir: jangan terus ke keputusan, biar pengguna semak dulu
+    if(isLast()){document.getElementById("finish").disabled=false;return}
+    locked=true;
+    setTimeout(()=>{cur++;question()},220);
   });
-  document.getElementById("back").onclick=()=>{if(cur>0){cur--;question()}};
+  document.getElementById("back").onclick=()=>{if(!locked&&cur>0){cur--;question()}};
+  if(isLast())document.getElementById("finish").onclick=()=>{if(ans[cur]!==null)showTeaser()};
   scrollTo({top:0});
 }
 
@@ -115,8 +124,9 @@ async function showTeaser(){
       <p class="muted small">Pembayaran diproses dengan selamat oleh CHIP. Laporan dihantar ke emel anda sejurus selepas bayaran disahkan.</p>
     </form>
   </div>
-  <button class="btn ghost" id="redo">Jawab semula kuiz</button>`;
+  <div class="row"><button class="btn ghost" id="edit">Ubah jawapan</button><button class="btn ghost" id="redo">Jawab semula kuiz</button></div>`;
 
+  document.getElementById("edit").onclick=()=>{history.replaceState(null,"","/");cur=Q.length-1;question()};
   document.getElementById("redo").onclick=()=>{ans=new Array(Q.length).fill(null);save();history.replaceState(null,"","/");start()};
   document.getElementById("pay").onsubmit=async e=>{
     e.preventDefault();

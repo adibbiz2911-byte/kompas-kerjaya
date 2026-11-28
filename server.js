@@ -5,7 +5,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const { publicQuestions, validateAnswers, score } = require("./lib/quiz");
+const { publicQuestions, validateAnswers, score, QUIZ_VERSION } = require("./lib/quiz");
+// Pesanan lama (sebelum medan quizVersion wujud) dikira dengan kuiz versi 1
+const scoreOrder = (o) => score(o.answers, o.quizVersion || 1);
 const { TYPES } = require("./lib/content");
 const { buildReport } = require("./lib/report");
 const chip = require("./lib/chip");
@@ -68,8 +70,8 @@ function fulfill(orderId) {
     }
 
     const o = store.get(orderId);
-    const { pct, rank } = score(o.answers);
-    const pdf = await buildReport({ name: o.name, pct, rank, date: new Date(o.createdAt) });
+    const { pct, rank, tie } = scoreOrder(o);
+    const pdf = await buildReport({ name: o.name, pct, rank, tie, date: new Date(o.createdAt) });
     await sendReport({ to: o.email, name: o.name, pct, rank, pdf, downloadUrl: `${BASE_URL}/api/report?order=${orderId}` });
     console.log(`Laporan dihantar: ${orderId} -> ${o.email}`);
     return store.put(orderId, { emailed: true, emailedAt: new Date().toISOString() });
@@ -107,7 +109,7 @@ async function handle(req, res) {
     if (!body?.consent) return json(res, 400, { error: "Sila tandakan persetujuan notis privasi." });
 
     const orderId = crypto.randomBytes(12).toString("hex");
-    store.put(orderId, { name, email, answers, priceCents: PRICE_CENTS, paid: false, emailed: false, createdAt: new Date().toISOString(), marketingOptIn: !!body?.marketing });
+    store.put(orderId, { name, email, answers, quizVersion: QUIZ_VERSION, priceCents: PRICE_CENTS, paid: false, emailed: false, createdAt: new Date().toISOString(), marketingOptIn: !!body?.marketing });
     try {
       const purchase = await chip.createPurchase({ orderId, email, name, priceCents: PRICE_CENTS, baseUrl: BASE_URL });
       store.put(orderId, { purchaseId: purchase.id });
@@ -143,7 +145,7 @@ async function handle(req, res) {
     try {
       const o = await fulfill(orderId); // sandaran jika callback lambat
       const out = { paid: !!o.paid, emailed: !!o.emailed, email: o.email };
-      if (o.paid) { const { rank } = score(o.answers); out.profil = `${TYPES[rank[0]].nama} + ${TYPES[rank[1]].nama}`; }
+      if (o.paid) { const { rank } = scoreOrder(o); out.profil = `${TYPES[rank[0]].nama} + ${TYPES[rank[1]].nama}`; }
       return json(res, 200, out);
     } catch (e) {
       console.error("Status:", orderId, e.message);
@@ -156,8 +158,8 @@ async function handle(req, res) {
     const orderId = url.searchParams.get("order");
     const o = validOrderId(orderId) && store.get(orderId);
     if (!o || !o.paid) return json(res, 403, { error: "Laporan hanya tersedia selepas bayaran disahkan." });
-    const { pct, rank } = score(o.answers);
-    const pdf = await buildReport({ name: o.name, pct, rank, date: new Date(o.createdAt) });
+    const { pct, rank, tie } = scoreOrder(o);
+    const pdf = await buildReport({ name: o.name, pct, rank, tie, date: new Date(o.createdAt) });
     res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="Laporan-Kompas-Kerjaya.pdf"' });
     return res.end(pdf);
   }
