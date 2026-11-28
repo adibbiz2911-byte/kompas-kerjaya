@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Terima Kasih · Kompas Kerjaya</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap"><div class="card" id="box"><div class="spin"></div><h2>Mengesahkan bayaran…</h2><p class="muted">Sila tunggu sebentar, jangan tutup halaman ini.</p></div></div>
+<script>
+const box=document.getElementById("box");
+const order=new URLSearchParams(location.search).get("order");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let tries=0;
+async function poll(){
+  if(!order){box.innerHTML="<h2>Pautan tidak lengkap</h2><p class='muted'>Sila semak emel anda untuk laporan.</p>";return}
+  tries++;
+  let d={};
+  try{const r=await fetch("/api/status?order="+encodeURIComponent(order));d=await r.json()}catch(e){}
+  if(d.paid){
+    try{localStorage.removeItem("kk_ans")}catch(e){}
+    box.innerHTML=`
+      <span class="eyebrow">Bayaran berjaya</span>
+      <h1>Terima kasih!</h1>
+      ${d.profil?`<p>Profil anda: <b>${esc(d.profil)}</b></p>`:""}
+      <p>${d.emailed?`Laporan penuh telah dihantar ke <b>${esc(d.email)}</b>. Semak juga folder Spam atau Promotions jika tidak kelihatan.`:`Laporan sedang disediakan dan akan dihantar ke <b>${esc(d.email)}</b> dalam beberapa minit.`}</p>
+      <a class="btn big" href="/api/report?order=${encodeURIComponent(order)}">Muat turun laporan PDF sekarang</a>
+      <p class="muted small">Simpan pautan halaman ini jika anda mahu memuat turun semula laporan kemudian.</p>`;
+    if(!d.emailed&&tries<20)setTimeout(poll,4000);
+    return;
+  }
+  if(tries<20)return setTimeout(poll,3000);
+  box.innerHTML=`<h2>Bayaran belum disahkan</h2>
+    <p>Jika anda sudah membuat bayaran, laporan akan dihantar ke emel anda sebaik sahaja pengesahan diterima daripada bank (biasanya dalam beberapa minit).</p>
+    <button class="btn" onclick="tries=0;box.innerHTML='<div class=spin></div><p class=muted>Menyemak semula…</p>';poll()">Semak semula</button>`;
+}
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kompas Kerjaya</title>
+<meta name="description" content="Kuiz 16 soalan untuk mengenal pasti bidang kerjaya yang sesuai dengan personaliti anda di zaman AI.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap" id="app"><div class="card"><p class="muted">Memuatkan kuiz…</p></div></div>
+
+<script>
+const PROFILES=[["R","Pembina","Realistik"],["I","Penganalisis","Investigatif"],["A","Pencipta","Artistik"],["S","Pembimbing","Sosial"],["E","Penggerak","Keusahawanan"],["C","Penyusun","Konvensional"]];
+const KEYS="ABCD";
+const app=document.getElementById("app");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const params=new URLSearchParams(location.search);
+let Q=[],PRICE=1000,ans=[],cur=0,teaser=null;
+
+// Simpan jawapan dalam browser supaya tak perlu jawab semula jika bayaran gagal
+const save=()=>{try{localStorage.setItem("kk_ans",JSON.stringify(ans))}catch(e){}};
+const loadSaved=()=>{try{return JSON.parse(localStorage.getItem("kk_ans")||"null")}catch(e){return null}};
+const rm=c=>"RM"+(c/100).toFixed(c%100?2:0);
+
+async function init(){
+  try{
+    const r=await fetch("/api/questions");const d=await r.json();
+    Q=d.questions;PRICE=d.price;ans=new Array(Q.length).fill(null);
+  }catch(e){app.innerHTML=`<div class="card"><p>Kuiz tidak dapat dimuatkan. Sila muat semula halaman.</p></div>`;return}
+  const saved=loadSaved();
+  if(params.get("bayaran") && saved && saved.length===Q.length && saved.every(a=>a!==null)){ans=saved;return showTeaser()}
+  start();
+}
+
+function start(){
+  app.innerHTML=`
+  <div class="card">
+    <span class="eyebrow">Kuiz minat kerjaya · ${Q.length} soalan · ±4 minit</span>
+    <h1>Kompas Kerjaya</h1>
+    <p>Jawab ${Q.length} soalan ringkas tentang cara anda berfikir, bekerja dan apa yang memberi anda kepuasan. Di hujungnya anda akan tahu profil kerjaya anda dan bidang yang paling sepadan di zaman AI.</p>
+    <p class="muted small">Berasaskan model minat kerjaya Holland (RIASEC) yang digunakan oleh kaunselor kerjaya. Tiada jawapan betul atau salah.</p>
+    <div class="compass">${PROFILES.map(([k,n,c])=>`<div class="chip"><b><span class="dot" style="background:var(--${k})"></span>${n}</b><span>${c}</span></div>`).join("")}</div>
+    <button class="btn big" id="go">Mula kuiz</button>
+  </div>
+  <p class="note">Kuiz ini alat refleksi diri, bukan ujian psikometrik klinikal.</p>`;
+  document.getElementById("go").onclick=()=>{cur=0;question()};
+}
+
+function question(){
+  const {q,opts}=Q[cur];
+  app.innerHTML=`
+  <div class="prog"><span>${cur+1} / ${Q.length}</span><div class="bar"><i style="width:${cur/Q.length*100}%"></i></div></div>
+  <div class="card">
+    <span class="eyebrow">Soalan ${cur+1}</span>
+    <h2>${esc(q)}</h2>
+    <div class="opts">${opts.map((o,i)=>`<button class="opt${ans[cur]===i?" sel":""}" data-i="${i}"><span class="k">${KEYS[i]}</span><span>${esc(o)}</span></button>`).join("")}</div>
+    <div class="row"><button class="btn ghost" id="back" ${cur===0?"disabled":""}>Kembali</button></div>
+  </div>`;
+  app.querySelectorAll(".opt").forEach(b=>b.onclick=()=>{
+    ans[cur]=+b.dataset.i;save();
+    app.querySelectorAll(".opt").forEach(x=>x.classList.toggle("sel",x===b));
+    setTimeout(()=>{cur<Q.length-1?(cur++,question()):showTeaser()},220);
+  });
+  document.getElementById("back").onclick=()=>{if(cur>0){cur--;question()}};
+  scrollTo({top:0});
+}
+
+async function showTeaser(){
+  app.innerHTML=`<div class="card"><div class="spin"></div><p class="muted">Mengira profil anda…</p></div>`;
+  try{
+    const r=await fetch("/api/teaser",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({answers:ans})});
+    if(!r.ok)throw 0;teaser=await r.json();
+  }catch(e){app.innerHTML=`<div class="card"><p>Maaf, ada masalah. Cuba lagi.</p><button class="btn" onclick="showTeaser()">Cuba lagi</button></div>`;return}
+
+  const status=params.get("bayaran");
+  // Bar kabur ini hiasan sahaja, BUKAN skor sebenar (skor sebenar hanya di server)
+  const decoy=[92,64,48,35,22,12];
+  app.innerHTML=`
+  ${status?`<div class="alert">${status==="gagal"?"Bayaran tidak berjaya.":"Bayaran dibatalkan."} Jawapan anda masih disimpan, anda boleh cuba bayar semula di bawah.</div>`:""}
+  <div class="card hero-res" style="--tc:var(--${teaser.kod})">
+    <span class="eyebrow" style="color:var(--muted)">Profil utama anda</span>
+    <h1>${esc(teaser.nama)}</h1>
+    <p style="font-weight:600">${esc(teaser.tag)}</p>
+    <p class="muted small">Ini baru sebahagian kecil. Profil kedua anda, peratus setiap minat dan senarai kerjaya yang sepadan ada dalam laporan penuh.</p>
+  </div>
+
+  <div class="card locked">
+    <h3>Peta minat & kombinasi anda</h3>
+    <div class="blur" aria-hidden="true">${PROFILES.map(([k,n],i)=>`<div class="brow"><span>${n}</span><div class="t"><i style="width:${decoy[i]}%;background:var(--${k})"></i></div><b>??%</b></div>`).join("")}</div>
+    <div class="veil"><span class="lockpill">Dikunci · ada dalam laporan penuh</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Laporan penuh anda (PDF, ±9 halaman)</h2>
+    <ul class="list">
+      <li>Peta minat lengkap: peratus keenam-enam profil + kod profil 3 huruf</li>
+      <li>Analisis mendalam profil utama: kekuatan, titik buta, gaya kerja, persekitaran ideal</li>
+      <li>8 kerjaya yang sepadan di zaman AI, dengan tahap risiko automasi & laluan kelayakan</li>
+      <li>Makna kombinasi dua profil teratas anda</li>
+      <li>Kemahiran untuk dibangunkan & cara guna AI sebagai pembantu</li>
+      <li>Pelan tindakan 90 hari yang boleh terus dilaksanakan</li>
+      <li>Soalan refleksi untuk memperhalusi pilihan</li>
+    </ul>
+    <form class="form" id="pay" novalidate>
+      <label class="f">Nama penuh<input type="text" id="name" autocomplete="name" maxlength="80" required></label>
+      <label class="f">Emel (laporan akan dihantar ke sini)<input type="email" id="email" autocomplete="email" required></label>
+      <label class="cb"><input type="checkbox" id="consent"> <span>Saya bersetuju nama dan emel saya digunakan untuk menghantar laporan ini, selaras dengan <a href="/privasi.html" target="_blank">notis privasi</a>.</span></label>
+      <label class="cb"><input type="checkbox" id="marketing"> <span>Hantarkan saya tip kerjaya dan tawaran berkaitan sekali-sekala (pilihan).</span></label>
+      <div id="err" class="alert" hidden></div>
+      <div class="price"><b>${rm(PRICE)}</b><span class="muted">bayaran sekali · FPX, kad & e-wallet</span></div>
+      <button class="btn big" id="paybtn" type="submit">Bayar ${rm(PRICE)} & terima laporan</button>
+      <p class="muted small">Pembayaran diproses dengan selamat oleh CHIP. Laporan dihantar ke emel anda sejurus selepas bayaran disahkan.</p>
+    </form>
+  </div>
+  <button class="btn ghost" id="redo">Jawab semula kuiz</button>`;
+
+  document.getElementById("redo").onclick=()=>{ans=new Array(Q.length).fill(null);save();history.replaceState(null,"","/");start()};
+  document.getElementById("pay").onsubmit=async e=>{
+    e.preventDefault();
+    const err=document.getElementById("err"),btn=document.getElementById("paybtn");
+    const name=document.getElementById("name").value.trim(),email=document.getElementById("email").value.trim();
+    const consent=document.getElementById("consent").checked,marketing=document.getElementById("marketing").checked;
+    const fail=m=>{err.textContent=m;err.hidden=false};
+    err.hidden=true;
+    if(!name)return fail("Sila isi nama anda.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))return fail("Sila semak alamat emel anda.");
+    if(!consent)return fail("Sila tandakan persetujuan notis privasi.");
+    btn.disabled=true;btn.textContent="Membuka halaman pembayaran…";
+    try{
+      const r=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({answers:ans,name,email,consent,marketing})});
+      const d=await r.json();
+      if(!r.ok||!d.checkout_url)throw new Error(d.error||"Ralat");
+      location.href=d.checkout_url;
+    }catch(x){fail(x.message||"Ralat sambungan. Cuba lagi.");btn.disabled=false;btn.textContent=`Bayar ${rm(PRICE)} & terima laporan`}
+  };
+  scrollTo({top:0});
+}
+init();
+</script>
+</body>
+</html>
